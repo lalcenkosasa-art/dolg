@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Калькулятор долга</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--text:#1f2328;--muted:#6b7280;--accent:#2f7d5b;--track:#e5e7eb;--border:#e2e0d9;--danger:#b4432f;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#16181a;--card:#202327;--text:#ececec;--muted:#9aa0a6;--accent:#4fb98a;--track:#33373c;--border:#33373c;--danger:#e0725e;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#16181a;--card:#202327;--text:#ececec;--muted:#9aa0a6;--accent:#4fb98a;--track:#33373c;--border:#33373c;--danger:#e0725e;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.4}
+main{max-width:520px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.4rem;margin:0 0 4px}
+p.sub{margin:0 0 18px;color:var(--muted);font-size:.9rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:.8rem;color:var(--muted);margin:10px 0 4px}
+label:first-child{margin-top:0}
+input{width:100%;padding:11px 12px;font-size:1rem;border:1px solid var(--border);border-radius:10px;background:var(--bg);color:var(--text)}
+input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.big{font-size:2rem;font-weight:700}
+.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--border);font-size:.95rem}
+.row:last-child{border-bottom:0}
+.row span:first-child{color:var(--muted)}
+.bar{height:14px;background:var(--track);border-radius:99px;overflow:hidden;margin:10px 0 6px}
+.bar>div{height:100%;background:var(--accent);width:0;transition:width .4s}
+.pay{display:flex;gap:8px}
+button{padding:11px 16px;font-size:1rem;border:0;border-radius:10px;background:var(--accent);color:#fff;font-weight:600;cursor:pointer;white-space:nowrap}
+button.ghost{background:transparent;color:var(--danger);border:1px solid var(--border);font-weight:500;width:100%;margin-top:6px}
+.note{font-size:.85rem;color:var(--muted);margin-top:8px}
+.done{color:var(--accent);font-weight:700}
+</style>
+</head>
+<body>
+<main>
+  <h1>Калькулятор долга</h1>
+  <p class="sub">Внесите данные — всё посчитается само и сохранится на этом устройстве.</p>
+
+  <div class="card">
+    <label for="name">Название (необязательно)</label>
+    <input id="name" type="text" placeholder="Например: кредит, долг другу">
+    <label for="total">Сколько всего должен</label>
+    <input id="total" type="number" inputmode="decimal" min="0" placeholder="0">
+    <label for="paid">Сколько уже отдал</label>
+    <input id="paid" type="number" inputmode="decimal" min="0" placeholder="0">
+    <label for="monthly">Сколько отдаёшь в месяц</label>
+    <input id="monthly" type="number" inputmode="decimal" min="0" placeholder="0">
+  </div>
+
+  <div class="card" id="result">
+    <div style="color:var(--muted);font-size:.85rem" id="title">Осталось отдать</div>
+    <div class="big" id="left">—</div>
+    <div class="bar"><div id="fill"></div></div>
+    <div class="note" id="pct"></div>
+    <div style="margin-top:10px">
+      <div class="row"><span>Осталось месяцев</span><b id="months">—</b></div>
+      <div class="row"><span>Примерная дата закрытия</span><b id="date">—</b></div>
+      <div class="row"><span>Последний платёж</span><b id="last">—</b></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <label for="add">Внести новый платёж</label>
+    <div class="pay">
+      <input id="add" type="number" inputmode="decimal" min="0" placeholder="Сумма">
+      <button id="addBtn" type="button">Добавить</button>
+    </div>
+    <div class="note">Сумма прибавится к «уже отдал».</div>
+    <button class="ghost" id="reset" type="button">Очистить всё</button>
+  </div>
+</main>
+
+<script>
+(function(){
+  var KEY="debt-tracker-v1";
+  var ids=["name","total","paid","monthly"];
+  var el={};
+  ["name","total","paid","monthly","add","addBtn","reset","left","fill","pct","months","date","last","title"].forEach(function(i){el[i]=document.getElementById(i)});
+
+  function save(){
+    try{
+      var d={};ids.forEach(function(i){d[i]=el[i].value});
+      localStorage.setItem(KEY,JSON.stringify(d));
+    }catch(e){}
+  }
+  function load(){
+    try{
+      var d=JSON.parse(localStorage.getItem(KEY)||"null");
+      if(d)ids.forEach(function(i){if(d[i]!==undefined)el[i].value=d[i]});
+    }catch(e){}
+  }
+  function num(v){var n=parseFloat(String(v).replace(",","."));return isFinite(n)&&n>0?n:0}
+  function fmt(n){return n.toLocaleString("ru-RU",{maximumFractionDigits:2})}
+
+  function calc(){
+    var total=num(el.total.value),paid=num(el.paid.value),monthly=num(el.monthly.value);
+    el.title.textContent=el.name.value.trim()?("Осталось отдать — "+el.name.value.trim()):"Осталось отдать";
+    if(!total){
+      el.left.textContent="—";el.fill.style.width="0";el.pct.textContent="";
+      el.months.textContent="—";el.date.textContent="—";el.last.textContent="—";
+      return;
+    }
+    var left=Math.max(total-paid,0);
+    var pct=Math.min(paid/total*100,100);
+    el.left.textContent=fmt(left);
+    el.left.className="big"+(left===0?" done":"");
+    el.fill.style.width=pct+"%";
+    el.pct.textContent="Выплачено "+fmt(paid)+" из "+fmt(total)+" ("+pct.toFixed(1).replace(".",",")+"%)";
+    if(left===0){
+      el.months.innerHTML='<span class="done">Долг погашен 🎉</span>';
+      el.date.textContent="—";el.last.textContent="—";return;
+    }
+    if(!monthly){
+      el.months.textContent="укажите платёж в месяц";el.date.textContent="—";el.last.textContent="—";return;
+    }
+    var m=Math.ceil(left/monthly);
+    el.months.textContent=m+" "+plural(m,["месяц","месяца","месяцев"]);
+    var d=new Date();d.setMonth(d.getMonth()+m);
+    el.date.textContent=d.toLocaleDateString("ru-RU",{month:"long",year:"numeric"});
+    var rest=left-(m-1)*monthly;
+    el.last.textContent=fmt(rest);
+  }
+  function plural(n,f){
+    var a=Math.abs(n)%100,b=a%10;
+    if(a>10&&a<20)return f[2];
+    if(b>1&&b<5)return f[1];
+    if(b===1)return f[0];
+    return f[2];
+  }
+
+  ids.forEach(function(i){el[i].addEventListener("input",function(){calc();save()})});
+  el.addBtn.addEventListener("click",function(){
+    var a=num(el.add.value);
+    if(!a)return;
+    el.paid.value=Math.round((num(el.paid.value)+a)*100)/100;
+    el.add.value="";
+    calc();save();
+  });
+  el.reset.addEventListener("click",function(){
+    if(!confirm("Очистить все данные?"))return;
+    ids.forEach(function(i){el[i].value=""});
+    el.add.value="";
+    calc();save();
+  });
+
+  load();calc();
+})();
+</script>
+</body>
+</html>
